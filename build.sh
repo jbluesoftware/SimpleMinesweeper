@@ -83,7 +83,7 @@ if [[ "$RECONFIGURE" == true || ! -f "${BUILD_DIR}/CMakeCache.txt" ]]; then
     log "Configuring (${BUILD_TYPE})"
     cmake -S "$PROJECT_ROOT" -B "$BUILD_DIR" \
         -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-        "${GENERATOR_ARGS[@]}"
+        ${GENERATOR_ARGS[@]+"${GENERATOR_ARGS[@]}"}
 else
     # Keep the existing configure, but make sure the build type matches
     CURRENT_TYPE="$(grep -E '^CMAKE_BUILD_TYPE:' "${BUILD_DIR}/CMakeCache.txt" | cut -d= -f2 || true)"

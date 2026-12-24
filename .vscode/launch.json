@@ -1,0 +1,22 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug minesweeper",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/minesweeper",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "stopOnEntry": false,
+            "terminal": "integrated",
+            "sourceLanguages": [
+                "cpp"
+            ],
+            "preRunCommands": [
+                "process handle SIGSEGV --stop true --notify true"
+            ],
+            "preLaunchTask": "Build Minesweeper (Debug)"
+        }
+    ]
+}
