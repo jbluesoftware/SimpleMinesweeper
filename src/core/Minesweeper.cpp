@@ -15,7 +15,8 @@ Minesweeper::Minesweeper (int c, int r, int m, RandomManager& rand, AssetManager
 
     configRendering(10, 10, 20, 2);
 
-    resetBoard();
+    resetBoard(-2, -2);
+    isBoardSet_ = false;
 
 }
 
@@ -23,12 +24,21 @@ Minesweeper::~Minesweeper ()
 {
 }
 
-void Minesweeper::resetBoard ()
+void Minesweeper::resetBoard (int initCol, int initRow)
 {
     std::vector<std::vector<cell_t>> tempBoard(cols_, std::vector<cell_t>(rows_, cell_t(false)));
-    std::vector<size_t> cellIndeces(cols_ * rows_);
-    std::iota(cellIndeces.begin(), cellIndeces.end(), 0);
+    std::vector<size_t> cellIndeces;
 
+    // Populate all available indeces
+    for (int c = 0; c < cols_; c++)
+    {
+        for (int r = 0; r < rows_; r++)
+        {
+            // If a cell is near the init cell, skip, to ensure first click is a 0
+            if (abs(c-initCol) <= 1 && abs(r-initRow) <= 1) continue;
+            cellIndeces.push_back(c * rows_ + r);
+        }
+    }
 
     // To generate m random mines, choose a random index of the cellIndeces
     // Swap the chosen index with the last index and shrink the size of cellIndeces by 1
@@ -52,47 +62,104 @@ void Minesweeper::resetBoard ()
         tempBoard[mc][mr].isMine = true;
 
         // Update surrounding cells
-        if (mc > 0)     tempBoard[mc - 1][mr].surroundingMines++;
-        if (mc < cols_ - 1) tempBoard[mc + 1][mr].surroundingMines++;
-        if (mr > 0)     tempBoard[mc][mr - 1].surroundingMines++;
-        if (mr < rows_ - 1) tempBoard[mc][mr + 1].surroundingMines++;
-
+        for (auto& [sc, sr] : getSurroundingCells(mc, mr))
+        {
+            tempBoard[sc][sr].surroundingMines++;
+        }
     }
 
     board_ = tempBoard;
 }
 
+std::vector<std::pair<int, int>> Minesweeper::getSurroundingCells (int c, int r)
+{
+    std::vector<std::pair<int, int>> surroundingCells;
+    surroundingCells.reserve(8);
+
+    for (int dc = -1; dc <= 1; dc++)
+    {
+        if (c + dc == -1 || c + dc == cols_) continue;
+        for (int dr = -1; dr <= 1; dr++)
+        {
+            if (dc == 0 & dr == 0) continue;
+            if (r + dr == -1 || r + dr == rows_) continue;
+
+            surroundingCells.push_back(std::make_pair<int, int>(c + dc, r + dr));
+        }
+    }
+
+    return surroundingCells;
+}
+
+
+void Minesweeper::recursiveReveal (cell_t& cell, int rc, int rr)
+{
+    if (cell.isRevealed) return;
+    cell.isRevealed = true;
+
+    if (cell.surroundingMines == 0 && !cell.isMine)
+    {
+        for (auto& [sc, sr] : getSurroundingCells(rc, rr))
+        {
+            recursiveReveal(board_[sc][sr], sc, sr);
+        }
+    }
+}
 
 void Minesweeper::update (InputManager& inp)
 {
    for (auto& touch : inp.touches_)
     {
-        if (!(touch.button & SDL_BUTTON_LMASK))
+        
+        int idxX = (touch.x - xOffset_) / cellSize_;
+        int idxY = (touch.y - yOffset_) / cellSize_;
+
+        if (idxX < 0 || idxX >= cols_ || idxY < 0 || idxY >= rows_) continue;
+
+        cell_t& cell = board_[idxX][idxY];
+
+        // Apply flagging
+        if (touch.button == SDL_BUTTON_RIGHT)
+        {
+            if (cell.isRevealed) continue;
+            cell.isFlagged = !cell.isFlagged;
+            continue;
+        }
+
+        // Otherwise, only allow LEFT MOUSE clicks
+        if (!(touch.button == SDL_BUTTON_LEFT))
         {
             continue;
         }
 
-        int idxX = (touch.x - xOffset_) / cellSize_;
-        int idxY = (touch.y - yOffset_) / cellSize_;
+        // If first left click, reset board according to that click
+        if (isBoardSet_ == false)
+        {
+            resetBoard(idxX, idxY);
+            isBoardSet_ = true;
+        }
 
-        printf("[DEBUG]\n\ttouch.x = %f\n\ttouch.y = %f\n\tidxX = %d (%f)\n\tidxY = %d (%f)\n\n",
+        // Block revealing if flagged
+        if (cell.isFlagged) continue;
+
+        printf("[DEBUG]\n\ttouch.x = %f\n\ttouch.y = %f\n\tidxX = %d (%f)\n\tidxY = %d (%f)\n\tbutton = %d\n\n",
             touch.x,
             touch.y,
             idxX, (touch.x - xOffset_) / cellSize_,
-            idxY, (touch.y - yOffset_) / cellSize_
+            idxY, (touch.y - yOffset_) / cellSize_,
+            touch.button
         );
-        
-        if (idxX >= 0 && idxX < cols_ && idxY >= 0 && idxY < rows_)
-        {
-            board_[idxX][idxY].isRevealed = !board_[idxX][idxY].isRevealed;
-        }
+
+        recursiveReveal(cell, idxX, idxY);
+
     }
 
     for (auto& keyPress : inp.keyPresses_)
     {
         if (keyPress.scancode == SDL_SCANCODE_R)
         {
-            resetBoard();
+            resetBoard(-2, -2);
+            isBoardSet_ = false;
         }
     }
 
@@ -115,6 +182,7 @@ void Minesweeper::renderBoard (SDL_Renderer*& renderer)
 
     for (int c = 0; c < cols_; c++) {
         for (int r = 0; r < rows_; r++) {
+            cell_t& cell = board_[c][r];
             float x = xOffset_ + c * cellSize_ + cellTrim_;
             float y = yOffset_ + r * cellSize_ + cellTrim_;
 
@@ -124,9 +192,9 @@ void Minesweeper::renderBoard (SDL_Renderer*& renderer)
                 cellSize_ - 2 * cellTrim_,
                 cellSize_ - 2 * cellTrim_
             };
-            if (board_[c][r].isRevealed) 
+            if (cell.isRevealed) 
             {
-                if (board_[c][r].isMine) 
+                if (cell.isMine) 
                 {
                     SDL_SetRenderDrawColor(renderer, 200, 50, 50, 255);
                 } 
@@ -135,23 +203,20 @@ void Minesweeper::renderBoard (SDL_Renderer*& renderer)
                     SDL_SetRenderDrawColor(renderer, 200, 200, 210, 255);
                 }
             } 
+            else if (cell.isFlagged)
+            {
+                SDL_SetRenderDrawColor(renderer, 50, 50, 200, 255);
+            }
             else 
             {
-                if (board_[c][r].isMine) 
-                {
-                    SDL_SetRenderDrawColor(renderer, 200, 150, 150, 255);
-                } 
-                else 
-                {
-                    SDL_SetRenderDrawColor(renderer, 90, 100, 130, 255);
-                }
+                SDL_SetRenderDrawColor(renderer, 90, 100, 130, 255);
             }
             SDL_RenderFillRect(renderer, &rect);
-            if (board_[c][r].isRevealed)
+            if (cell.isRevealed && !cell.isMine && cell.surroundingMines > 0)
             {
                 dst.x = x;
                 dst.y = y;
-                SDL_RenderTexture(renderer, am_.numerals_[board_[c][r].surroundingMines], nullptr, &dst);
+                SDL_RenderTexture(renderer, am_.numerals_[cell.surroundingMines], nullptr, &dst);
             }
         }
     }
