@@ -12,6 +12,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(SDL3 REQUIRED CONFIG)
 find_package(SDL3_image REQUIRED CONFIG)
+find_package(SDL3_ttf REQUIRED CONFIG)
 
 # ---- Paths ------------------------------------------------------------------
 
@@ -35,6 +36,7 @@ target_include_directories(core PUBLIC ${SRC_DIR})
 target_link_libraries(core PUBLIC
     SDL3::SDL3
     SDL3_image::SDL3_image
+    SDL3_ttf::SDL3_ttf
 )
 
 # ==============================================================================

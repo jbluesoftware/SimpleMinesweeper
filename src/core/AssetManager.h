@@ -1,8 +1,10 @@
 #pragma once
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
+#include <SDL3_ttf/SDL_ttf.h>
 #include <vector>
 #include <format>
+#include "WindowManager.h"
 
 #pragma region Definitions
 
@@ -41,7 +43,7 @@ struct ColourPalette {
 class AssetManager
 {
     private:
-        SDL_Renderer*& renderer_;
+        WindowManager& wm_;
     
     public:
 
@@ -51,14 +53,18 @@ class AssetManager
         int activePalette_;
         std::vector<ColourPalette> palettes_;
 
+        TTF_Font* mainFont_;
+
 
         int loadNumerals();
         int loadSymbols();
         int loadPalettes();
 
+        int loadFonts();
+
         ColourPalette getColourPalette ();
 
-        AssetManager(SDL_Renderer*& rend);
+        AssetManager(WindowManager& winMan);
         ~AssetManager();
 };
 

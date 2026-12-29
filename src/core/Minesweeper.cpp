@@ -1,9 +1,9 @@
 #include "Minesweeper.h"
 
 #include <cassert>
-#include <random>
 
-Minesweeper::Minesweeper (int c, int r, int m, RandomManager& rand, AssetManager& assMan) : rm_(rand), am_(assMan)
+Minesweeper::Minesweeper (int c, int r, int m, WindowManager& winMan, InputManager& inpMan, AssetManager& assMan, RandomManager& rand) 
+    : wm_(winMan), inp_(inpMan), am_(assMan), rm_(rand)
 {
     assert(m >= 0 && m <= c * r);
     assert(c > 0 && c < 100);
@@ -13,10 +13,11 @@ Minesweeper::Minesweeper (int c, int r, int m, RandomManager& rand, AssetManager
     rows_ = r;
     mines_ = m;
 
-    configRendering(10, 10, 20, 2);
+    configRendering(20, 20, 20, 2);
+    configFlags(10, 10, 15);
 
     resetBoard(-2, -2);
-    isBoardSet_ = false;
+    state_ = GameStates::NotStarted;
 
 }
 
@@ -68,6 +69,8 @@ void Minesweeper::resetBoard (int initCol, int initRow)
         }
     }
 
+    revealedCells_ = 0;
+    flaggedSquares_ = 0;
     board_ = tempBoard;
 }
 
@@ -97,6 +100,14 @@ void Minesweeper::recursiveReveal (cell_t& cell, int rc, int rr)
     if (cell.isRevealed) return;
     cell.isRevealed = true;
 
+    if (cell.isMine)
+    {
+        state_ = GameStates::MineHit;
+        return;
+    }
+
+    revealedCells_++;
+
     if (cell.surroundingMines == 0 && !cell.isMine)
     {
         for (auto& [sc, sr] : getSurroundingCells(rc, rr))
@@ -106,10 +117,16 @@ void Minesweeper::recursiveReveal (cell_t& cell, int rc, int rr)
     }
 }
 
-void Minesweeper::update (InputManager& inp)
+
+void Minesweeper::update ()
 {
-   for (auto& touch : inp.touches_)
+   for (auto& touch : inp_.touches_)
     {
+        // Don't allow touches if game is complete
+        if (state_ == GameStates::Cleared || state_ == GameStates::MineHit)
+        {
+            break;
+        }
         
         int idxX = (touch.x - xOffset_) / cellSize_;
         int idxY = (touch.y - yOffset_) / cellSize_;
@@ -122,6 +139,7 @@ void Minesweeper::update (InputManager& inp)
         if (touch.button == SDL_BUTTON_RIGHT)
         {
             if (cell.isRevealed) continue;
+            flaggedSquares_ += (cell.isFlagged) ? -1 : 1;
             cell.isFlagged = !cell.isFlagged;
             continue;
         }
@@ -133,10 +151,10 @@ void Minesweeper::update (InputManager& inp)
         }
 
         // If first left click, reset board according to that click
-        if (isBoardSet_ == false)
+        if (state_ == GameStates::NotStarted)
         {
             resetBoard(idxX, idxY);
-            isBoardSet_ = true;
+            state_ = GameStates::InProgress;
         }
 
         // Block revealing if flagged
@@ -152,17 +170,40 @@ void Minesweeper::update (InputManager& inp)
 
         recursiveReveal(cell, idxX, idxY);
 
+        if (revealedCells_ == cols_ * rows_ - mines_)
+        {
+            state_ = GameStates::Cleared;
+        }
+
     }
 
-    for (auto& keyPress : inp.keyPresses_)
+    for (auto& keyPress : inp_.keyPresses_)
     {
         if (keyPress.scancode == SDL_SCANCODE_R)
         {
             resetBoard(-2, -2);
-            isBoardSet_ = false;
+            state_ = GameStates::NotStarted;
         }
     }
 
+}
+
+
+void Minesweeper::configFlags (pixels_t xo, pixels_t yo, pixels_t fs)
+{
+    xOffsetFlags_ = xo;
+    yOffsetFlags_ = yo;
+    flagsSize_ = fs;
+}
+
+void Minesweeper::renderFlags ()
+{
+    SDL_FRect dst = {xOffsetFlags_, yOffsetFlags_, flagsSize_, flagsSize_};
+    SDL_RenderTexture(wm_.renderer_, am_.symbols_[SymbolNames::Flag], nullptr, &dst);
+
+    std::string flagsString = std::format("{} / {}", flaggedSquares_, mines_);
+
+    wm_.drawText(flagsString, xOffsetFlags_ + flagsSize_ * 1.5, yOffsetFlags_, flagsSize_);
 }
 
 void Minesweeper::configRendering (pixels_t xo, pixels_t yo, pixels_t cs, pixels_t ct)
@@ -173,11 +214,12 @@ void Minesweeper::configRendering (pixels_t xo, pixels_t yo, pixels_t cs, pixels
     cellTrim_ = ct;
 }
 
-void Minesweeper::renderBoard (SDL_Renderer*& renderer)
+
+void Minesweeper::renderBoard ()
 {
     // SDL_SetRenderDrawColor(renderer, 30, 30, 40, 255);
-    SDL_SetRenderDrawColor(renderer, RGBA(am_.getColourPalette().background));
-    SDL_RenderClear(renderer);
+    SDL_SetRenderDrawColor(wm_.renderer_, RGBA(am_.getColourPalette().background));
+    SDL_RenderClear(wm_.renderer_);
 
     SDL_FRect dst = {0.0f, 0.0f, cellSize_ - 2 * cellTrim_, cellSize_ - 2 * cellTrim_};
 
@@ -187,48 +229,39 @@ void Minesweeper::renderBoard (SDL_Renderer*& renderer)
             float x = xOffset_ + c * cellSize_ + cellTrim_;
             float y = yOffset_ + r * cellSize_ + cellTrim_;
 
+            SDL_Color rectCol;
             SDL_FRect rect{
                 x,
                 y,
                 cellSize_ - 2 * cellTrim_,
                 cellSize_ - 2 * cellTrim_
             };
-            if (cell.isRevealed) 
+
+            dst.x = x;
+            dst.y = y;
+            SDL_Texture* img;
+
+
+            rectCol = 
+                (cell.isRevealed && cell.isMine) ? am_.getColourPalette().negative     // Revealed mine = red
+                : (cell.isRevealed && state_ == GameStates::Cleared) ? rectCol = am_.getColourPalette().positive          // Revealed square + win = green
+                : (cell.isRevealed) ? rectCol = am_.getColourPalette().primary          // Revealed square = light
+                : rectCol = am_.getColourPalette().secondary;                           // Unrevealed square = dark
+
+            
+            img =
+                cell.isFlagged ? am_.symbols_[SymbolNames::Flag]
+                : (cell.isRevealed && cell.isMine) ? am_.symbols_[SymbolNames::MineExploded]
+                : (cell.isRevealed && cell.surroundingMines > 0) ? am_.numerals_[cell.surroundingMines]
+                : (state_ == GameStates::MineHit && cell.isMine) ? am_.symbols_[SymbolNames::Mine]
+                : nullptr;
+
+
+            SDL_SetRenderDrawColor(wm_.renderer_, RGBA(rectCol));
+            SDL_RenderFillRect(wm_.renderer_, &rect);
+            if (img != nullptr)
             {
-                if (cell.isMine) 
-                {
-                    // SDL_SetRenderDrawColor(renderer, 200, 50, 50, 255);
-                    SDL_SetRenderDrawColor(renderer, RGBA(am_.getColourPalette().negative));
-                } 
-                else 
-                {
-                    // SDL_SetRenderDrawColor(renderer, 200, 200, 210, 255);
-                    SDL_SetRenderDrawColor(renderer, RGBA(am_.getColourPalette().primary));
-                }
-            } 
-            else 
-            {
-                // SDL_SetRenderDrawColor(renderer, 90, 100, 130, 255);
-                SDL_SetRenderDrawColor(renderer, RGBA(am_.getColourPalette().secondary));
-            }
-            SDL_RenderFillRect(renderer, &rect);
-            if (cell.isRevealed && !cell.isMine && cell.surroundingMines > 0)
-            {
-                dst.x = x;
-                dst.y = y;
-                SDL_RenderTexture(renderer, am_.numerals_[cell.surroundingMines], nullptr, &dst);
-            }
-            else if (cell.isFlagged)
-            {
-                dst.x = x;
-                dst.y = y;
-                SDL_RenderTexture(renderer, am_.symbols_[SymbolNames::Flag], nullptr, &dst);
-            }
-            else if (cell.isRevealed && cell.isMine)
-            {
-                dst.x = x;
-                dst.y = y;
-                SDL_RenderTexture(renderer, am_.symbols_[SymbolNames::MineExploded], nullptr, &dst);
+                SDL_RenderTexture(wm_.renderer_, img, nullptr, &dst);
             }
         }
     }

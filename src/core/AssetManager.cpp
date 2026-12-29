@@ -1,7 +1,7 @@
 #include "AssetManager.h"
 
 
-AssetManager::AssetManager (SDL_Renderer*& rend) : renderer_(rend)
+AssetManager::AssetManager (WindowManager& winMan) : wm_(winMan)
 {
     int f = loadNumerals();
     printf("Loaded numerals with %d failures.\n", f);
@@ -10,7 +10,10 @@ AssetManager::AssetManager (SDL_Renderer*& rend) : renderer_(rend)
     printf("Loaded symbols with %d failures.\n", f);
 
     f = loadPalettes();
-    printf("Loaded %d colour paletters.\n", f);
+    printf("Loaded %d colour palettes.\n", f);
+    
+    f = loadFonts();
+    printf("Loaded fonts with %d failures.\n", f);
 
 }
 
@@ -27,7 +30,7 @@ int AssetManager::loadNumerals ()
 
     for (int i = 0; i < 10; i++)
     {
-        SDL_Texture* texture = IMG_LoadTexture(renderer_, std::format("assets/images/numerals/num{}.png", i).c_str());
+        SDL_Texture* texture = IMG_LoadTexture(wm_.renderer_, std::format("assets/images/numerals/num{}.png", i).c_str());
         if (texture) 
         {
             numerals_[i] = texture;
@@ -57,7 +60,7 @@ int AssetManager::loadSymbols ()
 
     for (auto& [symName, symPath] : symbolPaths)
     {
-        SDL_Texture* texture = IMG_LoadTexture(renderer_, symPath.c_str());
+        SDL_Texture* texture = IMG_LoadTexture(wm_.renderer_, symPath.c_str());
         if (texture) 
         {
             symbols_[symName] = texture;
@@ -69,7 +72,7 @@ int AssetManager::loadSymbols ()
         }
     }
 
-
+    return failedLoads;
 }
 
 int AssetManager::loadPalettes ()
@@ -92,6 +95,18 @@ int AssetManager::loadPalettes ()
     activePalette_ = 0;
 
     return palettes_.size();
+}
+
+int AssetManager::loadFonts ()
+{
+    mainFont_ = TTF_OpenFont("assets/fonts/pixel-gaming-font/PixelGamingRegular-d9w0g.ttf", 24.0f);
+    
+    if (!mainFont_) {
+        SDL_Log("TTF_OpenFont failed: %s", SDL_GetError());
+        return 1;
+    }
+
+    return 0;
 }
 
 ColourPalette AssetManager::getColourPalette ()
