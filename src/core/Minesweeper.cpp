@@ -175,7 +175,8 @@ void Minesweeper::configRendering (pixels_t xo, pixels_t yo, pixels_t cs, pixels
 
 void Minesweeper::renderBoard (SDL_Renderer*& renderer)
 {
-    SDL_SetRenderDrawColor(renderer, 30, 30, 40, 255);
+    // SDL_SetRenderDrawColor(renderer, 30, 30, 40, 255);
+    SDL_SetRenderDrawColor(renderer, RGBA(am_.getColourPalette().background));
     SDL_RenderClear(renderer);
 
     SDL_FRect dst = {0.0f, 0.0f, cellSize_ - 2 * cellTrim_, cellSize_ - 2 * cellTrim_};
@@ -196,20 +197,19 @@ void Minesweeper::renderBoard (SDL_Renderer*& renderer)
             {
                 if (cell.isMine) 
                 {
-                    SDL_SetRenderDrawColor(renderer, 200, 50, 50, 255);
+                    // SDL_SetRenderDrawColor(renderer, 200, 50, 50, 255);
+                    SDL_SetRenderDrawColor(renderer, RGBA(am_.getColourPalette().negative));
                 } 
                 else 
                 {
-                    SDL_SetRenderDrawColor(renderer, 200, 200, 210, 255);
+                    // SDL_SetRenderDrawColor(renderer, 200, 200, 210, 255);
+                    SDL_SetRenderDrawColor(renderer, RGBA(am_.getColourPalette().primary));
                 }
             } 
-            else if (cell.isFlagged)
-            {
-                SDL_SetRenderDrawColor(renderer, 50, 50, 200, 255);
-            }
             else 
             {
-                SDL_SetRenderDrawColor(renderer, 90, 100, 130, 255);
+                // SDL_SetRenderDrawColor(renderer, 90, 100, 130, 255);
+                SDL_SetRenderDrawColor(renderer, RGBA(am_.getColourPalette().secondary));
             }
             SDL_RenderFillRect(renderer, &rect);
             if (cell.isRevealed && !cell.isMine && cell.surroundingMines > 0)
@@ -217,6 +217,18 @@ void Minesweeper::renderBoard (SDL_Renderer*& renderer)
                 dst.x = x;
                 dst.y = y;
                 SDL_RenderTexture(renderer, am_.numerals_[cell.surroundingMines], nullptr, &dst);
+            }
+            else if (cell.isFlagged)
+            {
+                dst.x = x;
+                dst.y = y;
+                SDL_RenderTexture(renderer, am_.symbols_[SymbolNames::Flag], nullptr, &dst);
+            }
+            else if (cell.isRevealed && cell.isMine)
+            {
+                dst.x = x;
+                dst.y = y;
+                SDL_RenderTexture(renderer, am_.symbols_[SymbolNames::MineExploded], nullptr, &dst);
             }
         }
     }

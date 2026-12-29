@@ -28,8 +28,10 @@ int main(int argc, char* argv[]) {
     InputManager inp;
     RandomManager rand;
     AssetManager assMan(renderer);
-    Minesweeper game(5, 13, 15, rand, assMan);
-    game.configRendering(30, 10, 60, 2.5);
+    // Minesweeper game(5, 13, 15, rand, assMan);
+    // game.configRendering(30, 10, 60, 2.5);
+    Minesweeper game(10, 26, 30, rand, assMan);
+    game.configRendering(30, 10, 30, 1.25);
 
     bool running = true;
     while (running && !inp.quitExecuted_)
